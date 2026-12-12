@@ -215,6 +215,8 @@ pub(super) struct SessionFileConfig {
 pub(super) struct ZoomConfig {
     pub step: Option<f64>,
     pub fit_padding: Option<f64>,
+    pub fit_rect_rule: Option<String>,
+    pub fit_rect_padding: Option<f64>,
     pub reset_on_new_window: Option<bool>,
     pub reset_on_activation: Option<bool>,
     pub touch_speed: Option<f64>,

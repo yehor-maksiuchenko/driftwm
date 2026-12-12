@@ -276,6 +276,28 @@ pub enum Msg {
         #[arg(required = true, trailing_var_arg = true, num_args = 1..)]
         spec: Vec<String>,
     },
+    /// Fit the view to a rectangle on screen, e.g. `fit-rect $(slurp -f '%x %y %w %h')`.
+    ///
+    /// The rectangle is in the global output layout (logical pixels, Y-down,
+    /// the space slurp prints). Windows the rule picks are fitted whole, with
+    /// padding around them; with none picked, the bare rectangle is fitted. The
+    /// fit is animated, clamped to native zoom, and `zoom-to-fit` toggles back.
+    ///
+    /// `--json` reply: `{"Ok":{"FitRect":{"windows":2,"zoom":0.62}}}`.
+    #[command(allow_negative_numbers = true)]
+    FitRect {
+        x: i32,
+        y: i32,
+        width: i32,
+        height: i32,
+        /// Which windows to fit whole: corner, touch, contain or none.
+        /// Defaults to `[zoom] fit_rect_rule`.
+        #[arg(long)]
+        rule: Option<String>,
+        /// Screen px around the picked windows. Defaults to `[zoom] fit_rect_padding`.
+        #[arg(long)]
+        padding: Option<f64>,
+    },
     /// Capture a canvas PNG. With no subcommand, captures the active output's
     /// current view of the canvas.
     ///
@@ -533,6 +555,21 @@ fn to_request(msg: &Msg) -> Result<Request, String> {
         Msg::Suspend { app_id, id } => Request::Suspend(window_selector(app_id, *id)),
         Msg::Relaunch { app_id, id } => Request::Relaunch(window_selector(app_id, *id)),
         Msg::Action { spec } => Request::Action(spec.join(" ")),
+        Msg::FitRect {
+            x,
+            y,
+            width,
+            height,
+            rule,
+            padding,
+        } => Request::FitRect {
+            x: *x,
+            y: *y,
+            w: *width,
+            h: *height,
+            rule: rule.clone(),
+            padding: *padding,
+        },
         Msg::RelaunchCommand {
             app_id,
             id,
@@ -750,6 +787,7 @@ fn print_response(out: &mut impl Write, response: Response) -> std::io::Result<(
             Ok(())
         }
         Response::Screenshot { path, .. } => writeln!(out, "{path}"),
+        Response::FitRect { windows, zoom } => writeln!(out, "{windows} {zoom}"),
         Response::Ok => writeln!(out, "ok"),
         Response::State(info) => print_state(out, &info),
         Response::Bindings(info) => print_bindings(out, &info),

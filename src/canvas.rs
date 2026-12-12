@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use smithay::utils::{Logical, Point, Rectangle, Size};
 
-use crate::config::Direction;
+use crate::config::{Direction, FitRectRule};
 use crate::layout::snap::SnapRect;
 
 /// Hard floor for zoom — prevents division by zero / absurd values.
@@ -407,6 +407,28 @@ pub fn visible_canvas_rect(
     let w = (viewport_size.w as f64 / zoom).ceil() as i32 + 2;
     let h = (viewport_size.h as f64 / zoom).ceil() as i32 + 2;
     Rectangle::new(camera_i32, (w, h).into())
+}
+
+/// Whether `rule` picks `window` for a `fit-rect` of `selection`. Edges count as
+/// inside, so a window whose corner sits exactly on the selection's edge is picked.
+pub fn fit_rect_picks(
+    rule: FitRectRule,
+    selection: Rectangle<i32, Logical>,
+    window: Rectangle<i32, Logical>,
+) -> bool {
+    let (sx0, sy0) = (selection.loc.x, selection.loc.y);
+    let (sx1, sy1) = (sx0 + selection.size.w, sy0 + selection.size.h);
+    let (wx0, wy0) = (window.loc.x, window.loc.y);
+    let (wx1, wy1) = (wx0 + window.size.w, wy0 + window.size.h);
+    let inside = |x: i32, y: i32| sx0 <= x && x <= sx1 && sy0 <= y && y <= sy1;
+    match rule {
+        FitRectRule::Corner => [(wx0, wy0), (wx1, wy0), (wx0, wy1), (wx1, wy1)]
+            .into_iter()
+            .any(|(x, y)| inside(x, y)),
+        FitRectRule::Touch => wx0 < sx1 && sx0 < wx1 && wy0 < sy1 && sy0 < wy1,
+        FitRectRule::Contain => inside(wx0, wy0) && inside(wx1, wy1),
+        FitRectRule::None => false,
+    }
 }
 
 /// Bounding box of all windows. Returns None if the iterator is empty.
@@ -934,6 +956,54 @@ impl ViewVelocity {
 
 #[cfg(test)]
 mod tests {
+
+    fn rect(x: i32, y: i32, w: i32, h: i32) -> Rectangle<i32, Logical> {
+        Rectangle::new((x, y).into(), (w, h).into())
+    }
+
+    #[test]
+    fn fit_rect_rules_pick_by_corner_overlap_or_containment() {
+        let selection = rect(0, 0, 1000, 600);
+        let inside = rect(100, 100, 200, 100);
+        let corner_in = rect(900, 500, 400, 300);
+        let spans_without_corner = rect(-100, 200, 1200, 100);
+        let outside = rect(1100, 0, 100, 100);
+        let cases = [
+            (FitRectRule::Corner, [true, true, false, false]),
+            (FitRectRule::Touch, [true, true, true, false]),
+            (FitRectRule::Contain, [true, false, false, false]),
+            (FitRectRule::None, [false, false, false, false]),
+        ];
+        for (rule, expected) in cases {
+            let got = [inside, corner_in, spans_without_corner, outside]
+                .map(|w| fit_rect_picks(rule, selection, w));
+            assert_eq!(got, expected, "{rule:?}");
+        }
+    }
+
+    #[test]
+    fn fit_rect_corner_on_the_edge_counts() {
+        let selection = rect(0, 0, 100, 100);
+        assert!(fit_rect_picks(
+            FitRectRule::Corner,
+            selection,
+            rect(100, 100, 50, 50)
+        ));
+        assert!(!fit_rect_picks(
+            FitRectRule::Touch,
+            selection,
+            rect(100, 100, 50, 50)
+        ));
+    }
+
+    #[test]
+    fn fit_rect_rule_parses_case_insensitively() {
+        assert_eq!(FitRectRule::parse(" Corner "), Some(FitRectRule::Corner));
+        assert_eq!(FitRectRule::parse("touch"), Some(FitRectRule::Touch));
+        assert_eq!(FitRectRule::parse("CONTAIN"), Some(FitRectRule::Contain));
+        assert_eq!(FitRectRule::parse("none"), Some(FitRectRule::None));
+        assert_eq!(FitRectRule::parse("corners"), None);
+    }
     use super::*;
 
     fn cam(x: f64, y: f64) -> Point<f64, Logical> {

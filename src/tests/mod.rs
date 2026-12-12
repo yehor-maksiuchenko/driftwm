@@ -37,6 +37,7 @@ mod cycle_windows;
 mod exec_detect;
 mod ext_workspace;
 mod fit_close;
+mod fit_rect;
 mod focus_center;
 mod focus_nearest;
 mod focus_placement;

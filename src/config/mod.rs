@@ -264,6 +264,10 @@ pub struct Config {
     /// Padding (viewport/screen pixels) around the bounding box for ZoomToFit.
     /// Screen-space so the gutter is consistent regardless of the resulting zoom.
     pub zoom_fit_padding: f64,
+    /// Which windows a `fit-rect` selection picks to fit whole.
+    pub zoom_fit_rect_rule: FitRectRule,
+    /// Screen px kept around the windows a `fit-rect` picks.
+    pub zoom_fit_rect_padding: f64,
     /// Animate zoom back to 1.0 when a new window is mapped
     /// (true) or preserve current zoom (false).
     pub zoom_reset_on_new_window: bool,
@@ -578,6 +582,14 @@ impl Config {
                 warn_and_collect!("config: unknown window_placement '{other}', using auto");
                 WindowPlacement::Auto
             }
+        };
+
+        let zoom_fit_rect_rule = match raw.zoom.fit_rect_rule.as_deref() {
+            None => FitRectRule::default(),
+            Some(s) => FitRectRule::parse(s).unwrap_or_else(|| {
+                warn_and_collect!("config: unknown zoom.fit_rect_rule '{s}', using corner");
+                FitRectRule::default()
+            }),
         };
 
         let focus_placement = match raw.focus_placement.as_deref() {
@@ -1222,6 +1234,13 @@ impl Config {
                 raw.zoom.fit_padding,
                 "zoom.fit_padding",
                 80.0,
+                &mut errors,
+            ),
+            zoom_fit_rect_rule,
+            zoom_fit_rect_padding: finite_non_negative(
+                raw.zoom.fit_rect_padding,
+                "zoom.fit_rect_padding",
+                24.0,
                 &mut errors,
             ),
             zoom_reset_on_new_window: raw.zoom.reset_on_new_window.unwrap_or(false),

@@ -212,6 +212,7 @@ A window can be targeted by a **selector**: a JSON number is its stable `id`
 | cursor            | `"Cursor"`                                                                          |
 | run action        | `{"Action":"switch-layout next"}`                                                   |
 | bookmark          | `{"Bookmark":{}}` (list) / `{"Bookmark":{"name":"home"}}` (get) / `{"Bookmark":{"name":"home","to":[0,0]}}` (set) / `{"Bookmark":{"name":"home","delete":true}}` (delete) |
+| fit-rect          | `{"FitRect":{"x":200,"y":150,"w":800,"h":500}}`, optional `"rule":"touch"` and `"padding":24.0` (global output layout, Y-down, as slurp prints) |
 | screenshot        | `{"Screenshot":{"target":"Viewport","scale":1.0,"path":"/abs/shot.png"}}` (all three fields required; `path` must be absolute) |
 | screenshot target | `"Viewport"` / `"All"` / `{"Window":{}}` / `{"Window":{"window":5}}` (selector optional) / `{"Region":{"x":0,"y":0,"w":640,"h":480,"from_screen":false}}` (all five required) |
 | state             | `"State"`                                                                           |
@@ -234,6 +235,7 @@ A window can be targeted by a **selector**: a JSON number is its stable `id`
 {"Ok":{"RelaunchCommand":{"command":["kitty","claude"],"label":"notes"}}}   // relaunch-command get; label null when unset, {"RelaunchCommand":null} with no command
 {"Ok":{"Bookmark":{"x":500.0,"y":300.0}}}   // bookmark get / set (Y-up)
 {"Ok":{"Bookmarks":{"home":[0.0,0.0]}}}     // bookmark list (sorted by name)
+{"Ok":{"FitRect":{"windows":2,"zoom":0.62}}}   // windows picked, and the zoom the view is heading to
 {"Ok":{"Screenshot":{"path":"/abs/shot.png","width":1920,"height":1080}}}
 {"Ok":"Ok"}                          // action / close / suspend / relaunch / relaunch-command set, clear / bookmark delete
 {"Ok":{"DebugCounters":{"decorations":2,"stage_entries":2}}}   // abridged

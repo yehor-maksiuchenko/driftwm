@@ -296,6 +296,14 @@ pub(crate) fn dispatch(request: Request, state: &mut DriftWm) -> Reply {
             scale,
             path,
         } => cmd_screenshot(&target, scale, &path, state),
+        Request::FitRect {
+            x,
+            y,
+            w,
+            h,
+            rule,
+            padding,
+        } => cmd_fit_rect((x, y, w, h), rule.as_deref(), padding, state),
     }
 }
 
@@ -313,6 +321,7 @@ fn is_mutating(request: &Request) -> bool {
             | Request::Suspend(_)
             | Request::Relaunch(_)
             | Request::Action(_)
+            | Request::FitRect { .. }
             | Request::RelaunchCommand { command: Some(_), .. }
             | Request::RelaunchCommand { clear: true, .. }
             // Setting or deleting a bookmark can flip an active-bookmark incumbent
@@ -1317,39 +1326,7 @@ pub(crate) fn resolve_screenshot_region(
             check_point(x, y)?;
             check_size(w, h)?;
             if from_screen {
-                // slurp coords live in the output *layout* space (`current_location()`,
-                // what wl_output/xdg-output advertise), NOT the output's position in the
-                // canvas Space (which tracks the camera). Map through the output hit.
-                let point = Point::<i32, Logical>::from((x, y));
-                let output = state
-                    .space
-                    .outputs()
-                    .find(|o| {
-                        Rectangle::new(o.current_location(), crate::state::output_logical_size(o))
-                            .contains(point)
-                    })
-                    .cloned()
-                    .or_else(|| state.active_output())
-                    .ok_or("no output for the screen region")?;
-                let layout_pos = output.current_location();
-                let (camera, zoom) = {
-                    let os = crate::state::output_state(&output);
-                    (os.camera, os.zoom)
-                };
-                let canvas_x = camera.x + (x - layout_pos.x) as f64 / zoom;
-                let canvas_y = camera.y + (y - layout_pos.y) as f64 / zoom;
-                // Zoomed out, a screen point in range can land on the canvas
-                // far past it.
-                if !crate::state::within_window_range(canvas_x, canvas_y) {
-                    return Err("region lies past the canvas range".to_string());
-                }
-                let loc =
-                    Point::<i32, Logical>::from((canvas_x.round() as i32, canvas_y.round() as i32));
-                let size = Size::<i32, Logical>::from((
-                    (w as f64 / zoom).round() as i32,
-                    (h as f64 / zoom).round() as i32,
-                ));
-                Ok((Rectangle::new(loc, size), None))
+                Ok((screen_region_to_canvas(state, x, y, w, h)?, None))
             } else {
                 let size = Size::<i32, Logical>::from((w, h));
                 let loc = driftwm::canvas::rule_to_internal(x, y, size);
@@ -1357,6 +1334,97 @@ pub(crate) fn resolve_screenshot_region(
             }
         }
     }
+}
+
+/// A rectangle in the global output layout (Y-down, the space slurp prints) as
+/// a canvas rectangle, through the output its top-left corner lands on.
+fn screen_region_to_canvas(
+    state: &DriftWm,
+    x: i32,
+    y: i32,
+    w: i32,
+    h: i32,
+) -> Result<Rectangle<i32, Logical>, String> {
+    // slurp coords live in the output *layout* space (`current_location()`,
+    // what wl_output/xdg-output advertise), NOT the output's position in the
+    // canvas Space (which tracks the camera). Map through the output hit.
+    let point = Point::<i32, Logical>::from((x, y));
+    let output = state
+        .space
+        .outputs()
+        .find(|o| {
+            Rectangle::new(o.current_location(), crate::state::output_logical_size(o))
+                .contains(point)
+        })
+        .cloned()
+        .or_else(|| state.active_output())
+        .ok_or("no output for the screen region")?;
+    let layout_pos = output.current_location();
+    let (camera, zoom) = {
+        let os = crate::state::output_state(&output);
+        (os.camera, os.zoom)
+    };
+    let canvas_x = camera.x + (x - layout_pos.x) as f64 / zoom;
+    let canvas_y = camera.y + (y - layout_pos.y) as f64 / zoom;
+    // Zoomed out, a screen point in range can land on the canvas
+    // far past it.
+    if !crate::state::within_window_range(canvas_x, canvas_y) {
+        return Err("region lies past the canvas range".to_string());
+    }
+    let loc = Point::<i32, Logical>::from((canvas_x.round() as i32, canvas_y.round() as i32));
+    let size = Size::<i32, Logical>::from((
+        (w as f64 / zoom).round() as i32,
+        (h as f64 / zoom).round() as i32,
+    ));
+    Ok(Rectangle::new(loc, size))
+}
+
+fn cmd_fit_rect(
+    (x, y, w, h): (i32, i32, i32, i32),
+    rule: Option<&str>,
+    padding: Option<f64>,
+    state: &mut DriftWm,
+) -> Reply {
+    if w <= 0 || h <= 0 {
+        return Err("rectangle width and height must be positive".to_string());
+    }
+    check_point(x, y)?;
+    check_size(w, h)?;
+    let rule = match rule {
+        None => state.config.zoom_fit_rect_rule,
+        Some(s) => driftwm::config::FitRectRule::parse(s).ok_or_else(|| {
+            format!("unknown rule '{s}' (expected corner, touch, contain or none)")
+        })?,
+    };
+    let padding = match padding {
+        None => state.config.zoom_fit_rect_padding,
+        Some(p) if p.is_finite() && p >= 0.0 => p,
+        Some(_) => return Err("padding must be a non-negative number".to_string()),
+    };
+    let selection = screen_region_to_canvas(state, x, y, w, h)?;
+    // Exit before reading positions: a fullscreen output parks the viewport,
+    // and the fit is planned against the view the exit restores.
+    if state.is_fullscreen() {
+        state.exit_fullscreen();
+    }
+    let picked: Vec<_> = state
+        .stage
+        .windows()
+        .filter(|w| state.is_canvas_window(*w))
+        .filter_map(|w| {
+            let frame = Rectangle::new(state.stage.position_of(w)?, w.geometry().size);
+            driftwm::canvas::fit_rect_picks(rule, selection, frame).then_some(frame)
+        })
+        .collect();
+    let (bbox, pad) = match picked.iter().copied().reduce(union_rect) {
+        Some(bbox) => (bbox, padding),
+        None => (selection, 0.0),
+    };
+    let zoom = state.fit_to_bbox_padded(bbox, pad);
+    Ok(Response::FitRect {
+        windows: picked.len(),
+        zoom,
+    })
 }
 
 /// A window's full visual extent on the canvas: its content plus everything its

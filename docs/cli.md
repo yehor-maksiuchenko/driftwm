@@ -68,6 +68,7 @@ driftwm msg --json focus --id 5
 | [`layout`](#driftwm-msg-layout) | Print the active keyboard layout (full XKB name, e.g. `English (US)`) |
 | [`cursor`](#driftwm-msg-cursor) | Print the pointer position in the global output layout (logical pixels, Y-down, the space slurp prints) and the output it is on |
 | [`action`](#driftwm-msg-action) | Run a config action, e.g. `action close-window`, `action switch-layout next` |
+| [`fit-rect`](#driftwm-msg-fit-rect) | Fit the view to a rectangle on screen, e.g. `fit-rect $(slurp -f '%x %y %w %h')` |
 | [`screenshot`](#driftwm-msg-screenshot) | Capture a canvas PNG. With no subcommand, captures the active output's current view of the canvas |
 | [`debug-counters`](#driftwm-msg-debug-counters) | Print internal collection sizes for leak diagnosis (unstable keys) |
 
@@ -403,6 +404,26 @@ The socket is a full control surface: `action` can `exec`/`spawn`, `quit`, and `
 ```bash
 driftwm msg action switch-layout next
 driftwm msg action toggle-fullscreen
+```
+
+#### `driftwm msg fit-rect`
+
+```
+driftwm msg fit-rect [OPTIONS] <X> <Y> <WIDTH> <HEIGHT>
+```
+
+Fit the view to a rectangle on screen, e.g. `fit-rect $(slurp -f '%x %y %w %h')`.
+
+The rectangle is in the global output layout (logical pixels, Y-down, the space slurp prints). Windows the rule picks are fitted whole, with padding around them; with none picked, the bare rectangle is fitted. The fit is animated, clamped to native zoom, and `zoom-to-fit` toggles back.
+
+`--json` reply: `{"Ok":{"FitRect":{"windows":2,"zoom":0.62}}}`.
+
+- `--rule <RULE>` — Which windows to fit whole: corner, touch, contain or none. Defaults to `[zoom] fit_rect_rule`
+- `--padding <PADDING>` — Screen px around the picked windows. Defaults to `[zoom] fit_rect_padding`
+
+```bash
+driftwm msg fit-rect 200 150 800 500 --rule touch
+driftwm msg fit-rect $(slurp -f '%x %y %w %h')
 ```
 
 #### `driftwm msg screenshot`

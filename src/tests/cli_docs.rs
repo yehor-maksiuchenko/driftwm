@@ -101,6 +101,13 @@ const EXAMPLES: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "driftwm msg fit-rect",
+        &[
+            "driftwm msg fit-rect 200 150 800 500 --rule touch",
+            "driftwm msg fit-rect $(slurp -f '%x %y %w %h')",
+        ],
+    ),
+    (
         "driftwm msg screenshot",
         &["driftwm msg screenshot --scale 2 -o ~/canvas.png"],
     ),

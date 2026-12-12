@@ -130,6 +130,20 @@ pub enum Request {
         #[serde(default)]
         delete: bool,
     },
+    /// Fit the view to a rectangle in the global output layout (Y-down, the
+    /// space slurp prints): the windows `rule` picks are fitted whole, with
+    /// `padding` screen px around them, and with none picked the bare rectangle
+    /// is fitted. `None` takes the `[zoom] fit_rect_*` config value.
+    FitRect {
+        x: i32,
+        y: i32,
+        w: i32,
+        h: i32,
+        #[serde(default)]
+        rule: Option<String>,
+        #[serde(default)]
+        padding: Option<f64>,
+    },
     /// Capture to a PNG at `path` (absolute), at `scale` pixels per canvas unit.
     /// Windows render with full chrome; `region`/`all` include the background, a
     /// `window` capture stays transparent (see [`ScreenshotTarget`]).
@@ -207,6 +221,12 @@ pub enum Response {
     Opacity(f64),
     /// Whether a window is pinned to the screen.
     Pin(bool),
+    /// A `fit-rect` result: how many windows were picked and the zoom the view
+    /// is heading to.
+    FitRect {
+        windows: usize,
+        zoom: f64,
+    },
     /// A written screenshot: absolute `path` and pixel dimensions.
     Screenshot {
         path: String,

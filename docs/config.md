@@ -480,6 +480,18 @@ Default: `80.0`
 
 screen px kept around zoom-to-fit
 
+### `fit_rect_rule`
+
+Default: `"corner"`
+
+windows a `driftwm msg fit-rect` box fits whole: "corner" (a corner inside the box), "touch" (overlaps it), "contain" (wholly inside) or "none" (fit the bare box)
+
+### `fit_rect_padding`
+
+Default: `24.0`
+
+screen px kept around the windows fit-rect picks; a bare box is fitted edge to edge
+
 ### `reset_on_new_window`
 
 Default: `false`

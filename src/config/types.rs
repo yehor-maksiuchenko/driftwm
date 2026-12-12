@@ -219,6 +219,33 @@ pub enum ModKey {
     Mod3,
 }
 
+/// Which windows a `fit-rect` selection picks: those it picks are fitted whole,
+/// and with none picked the bare rectangle is fitted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum FitRectRule {
+    /// Any of the window's four corners lies inside the rectangle.
+    #[default]
+    Corner,
+    /// The window overlaps the rectangle at all.
+    Touch,
+    /// The window lies entirely inside the rectangle.
+    Contain,
+    /// No window is picked; the rectangle is fitted exactly.
+    None,
+}
+
+impl FitRectRule {
+    pub fn parse(s: &str) -> Option<Self> {
+        Some(match s.trim().to_ascii_lowercase().as_str() {
+            "corner" => Self::Corner,
+            "touch" => Self::Touch,
+            "contain" => Self::Contain,
+            "none" => Self::None,
+            _ => return Option::None,
+        })
+    }
+}
+
 /// How a new window is placed on the canvas when no window rule positions it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum WindowPlacement {

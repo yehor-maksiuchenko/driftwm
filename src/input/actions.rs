@@ -867,10 +867,20 @@ impl DriftWm {
     /// current camera/zoom into `overview_return` so the next zoom-to-fit
     /// press toggles back.
     fn fit_to_bbox(&mut self, bbox: smithay::utils::Rectangle<i32, smithay::utils::Logical>) {
+        self.fit_to_bbox_padded(bbox, self.config.zoom_fit_padding);
+    }
+
+    /// Animate the view to fit `bbox` with `padding` screen px around it, saving
+    /// the current view so zoom-to-fit toggles back. Returns the target zoom.
+    pub(crate) fn fit_to_bbox_padded(
+        &mut self,
+        bbox: smithay::utils::Rectangle<i32, smithay::utils::Logical>,
+        padding: f64,
+    ) -> f64 {
         self.user_moved_camera();
         let usable = self.get_usable_area();
         let vc = self.usable_center_screen();
-        let fit_zoom = canvas::zoom_to_fit(bbox, usable.size, self.config.zoom_fit_padding);
+        let fit_zoom = canvas::zoom_to_fit(bbox, usable.size, padding);
         let bbox_cx = bbox.loc.x as f64 + bbox.size.w as f64 / 2.0;
         let bbox_cy = bbox.loc.y as f64 + bbox.size.h as f64 / 2.0;
         let new_camera: Point<f64, smithay::utils::Logical> =
@@ -879,6 +889,7 @@ impl DriftWm {
         self.set_zoom_animation_anchor(Point::from((bbox_cx, bbox_cy)), vc);
         self.set_camera_target(Some(new_camera));
         self.set_zoom_target(Some(fit_zoom));
+        fit_zoom
     }
 
     /// Animate zoom to `target_zoom`, anchored on viewport center (for keyboard actions).
