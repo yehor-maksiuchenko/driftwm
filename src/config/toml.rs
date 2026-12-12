@@ -155,6 +155,7 @@ pub(super) struct NavigationConfig {
     pub animation_speed: Option<f64>,
     pub auto_navigate_on_close: Option<bool>,
     pub auto_navigate_on_click: Option<bool>,
+    pub shrink_to_fit: Option<bool>,
     pub nudge_step: Option<i32>,
     pub resize_step: Option<i32>,
     pub pan_step: Option<f64>,

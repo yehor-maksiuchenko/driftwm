@@ -183,6 +183,9 @@
                               # it's off screen (false = focus only a visible one)
 # auto_navigate_on_click = false  # a click on a partly off-screen window scrolls
                               # it just into view
+# shrink_to_fit = false       # going to a window too big for the screen's
+                              # usable area (minus bars and outer_gap) shrinks
+                              # it to fit, so no bar hides its edges
 # nudge_step = 20             # screen px per nudge-window step at any zoom
                               # (also move-to-snap's when there is no stop
                               # that way)

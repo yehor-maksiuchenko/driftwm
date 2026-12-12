@@ -1206,3 +1206,15 @@ fn toml_decoration_opacity_above_one_clamps_with_a_warning() {
         "an out-of-range opacity should clamp with a warning, got {warnings:?}"
     );
 }
+
+#[test]
+fn toml_shrink_to_fit_defaults_false() {
+    let config = Config::from_toml("").unwrap();
+    assert!(!config.shrink_to_fit);
+}
+
+#[test]
+fn toml_shrink_to_fit_can_be_enabled() {
+    let config = Config::from_toml("[navigation]\nshrink_to_fit = true\n").unwrap();
+    assert!(config.shrink_to_fit);
+}

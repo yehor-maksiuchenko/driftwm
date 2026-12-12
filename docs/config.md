@@ -369,6 +369,12 @@ Default: `false`
 
 a click on a partly off-screen window scrolls it just into view
 
+### `shrink_to_fit`
+
+Default: `false`
+
+going to a window too big for the screen's usable area (minus bars and outer_gap) shrinks it to fit, so no bar hides its edges
+
 ### `nudge_step`
 
 Default: `20`

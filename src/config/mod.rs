@@ -250,6 +250,9 @@ pub struct Config {
     /// On a completed click on a partially off-screen window, pan the camera to
     /// bring it fully into view (true). A fully visible window keeps focus-only.
     pub auto_navigate_on_click: bool,
+    /// A navigation onto a window too big for the usable area (the output
+    /// minus layer-shell exclusive zones and `outer_gap`) shrinks it to fit.
+    pub shrink_to_fit: bool,
     /// Modifiers held during Alt-Tab window cycling, derived from the
     /// `cycle-windows forward` binding. Releasing them commits the selection.
     pub cycle_hold: Modifiers,
@@ -1210,6 +1213,7 @@ impl Config {
             camera_speed,
             auto_navigate_on_close: raw.navigation.auto_navigate_on_close.unwrap_or(true),
             auto_navigate_on_click: raw.navigation.auto_navigate_on_click.unwrap_or(false),
+            shrink_to_fit: raw.navigation.shrink_to_fit.unwrap_or(false),
             cycle_hold,
             zoom_step: positive_or_default(raw.zoom.step, "zoom.step", 1.1, &mut errors),
             zoom_touch_speed: finite_non_negative(

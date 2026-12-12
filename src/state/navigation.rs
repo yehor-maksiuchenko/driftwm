@@ -15,7 +15,7 @@ use smithay::{
         calloop::timer::{TimeoutAction, Timer},
         wayland_server::{Resource, protocol::wl_surface::WlSurface},
     },
-    utils::{IsAlive, Logical, Point},
+    utils::{IsAlive, Logical, Point, Size},
     wayland::seat::WaylandFocus,
 };
 
@@ -151,6 +151,10 @@ impl DriftWm {
         match pan {
             RevealPan::Park(nav_zoom) => self.navigate_to_element(element, nav_zoom),
             RevealPan::Minimal => {
+                if let (StageWindow::Client(window), Some(output)) = (element, self.active_output())
+                {
+                    self.shrink_to_fit_usable(window, &output, zoom);
+                }
                 if let Some(frame) = self.reveal_frame(element) {
                     self.pan_minimally_to_element(element, &frame, camera, zoom, MinimalPan::Whole);
                 }
@@ -371,6 +375,7 @@ impl DriftWm {
                 )
             } else {
                 let target_zoom = self.navigation_target_zoom(output, zoom.resets_zoom());
+                self.shrink_to_fit_usable(window, output, target_zoom);
 
                 // An element off the stage has no canvas point to aim at, and the origin
                 // is not a stand-in for one — the adopt's compound remove + replace
@@ -398,6 +403,48 @@ impl DriftWm {
             };
 
         self.set_camera_anchor(output, anchor_canvas, anchor_screen, target_zoom);
+    }
+
+    /// Under `navigation.shrink_to_fit`, shrink `window` when its frame and
+    /// both `outer_gap` gutters don't fit `output`'s usable area at `zoom`
+    /// (never judged above 1.0, so zooming in doesn't shrink anything), so the
+    /// navigation landing on it shows every edge clear of the bars.
+    /// Center-preserving; the client's minimum size still wins.
+    fn shrink_to_fit_usable(&mut self, window: &Window, output: &Output, zoom: f64) {
+        if !self.config.shrink_to_fit {
+            return;
+        }
+        let element = StageWindow::Client(window.clone());
+        if !self.is_movable_window(&element) || self.element_under_interactive_grab(&element) {
+            return;
+        }
+        let chrome = self.element_chrome(&element);
+        let inset = self
+            .config
+            .outer_frame_inset(&output.name(), chrome.border)
+            .max(0.0);
+        let usable = self.usable_area_on(output);
+        let scale = zoom.min(1.0);
+        let room = |span: i32| (span as f64 / scale - 2.0 * inset).floor() as i32;
+        let frame = chrome.frame_size(super::configured_window_size(window));
+        let fitted = Size::from((
+            frame.w.min(room(usable.size.w)),
+            frame.h.min(room(usable.size.h)),
+        ));
+        if fitted == frame {
+            return;
+        }
+        let wanted = chrome.content_size(fitted);
+        let (width, height) = super::resize_constraints(&element, chrome).clamp(wanted.w, wanted.h);
+        let current = self.requested_element_size(&element);
+        let Some(loc) = self.stage.position_of(&element) else {
+            return;
+        };
+        let loc = Point::from((
+            loc.x + (current.w - width) / 2,
+            loc.y + (current.h - height) / 2,
+        ));
+        self.resize_element_to(&element, Size::from((width, height)), loc, false, None);
     }
 
     /// The zoom a navigation animates to on `output`: 1.0 when `reset_zoom`
