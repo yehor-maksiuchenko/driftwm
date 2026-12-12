@@ -892,6 +892,61 @@ impl DriftWm {
         fit_zoom
     }
 
+    /// The visible frames (content, title bar and border; no shadow) of the
+    /// canvas windows `rule` picks for the canvas box `selection`. The frame is
+    /// what the user sees and aims at, so a corner on the title bar counts.
+    pub(crate) fn fit_rect_frames(
+        &self,
+        rule: driftwm::config::FitRectRule,
+        selection: smithay::utils::Rectangle<i32, smithay::utils::Logical>,
+    ) -> Vec<smithay::utils::Rectangle<i32, smithay::utils::Logical>> {
+        self.stage
+            .windows()
+            .filter(|w| self.is_canvas_window(*w))
+            .filter_map(|w| {
+                let loc = self.stage.position_of(w)?;
+                let size = w.geometry().size;
+                if size.w <= 0 || size.h <= 0 {
+                    return None;
+                }
+                let content = smithay::utils::Rectangle::new(loc, size);
+                let frame = match w.wl_surface() {
+                    Some(surface) => crate::render::WindowChrome::resolve(
+                        self,
+                        &surface,
+                        self.stage.is_fullscreen(w),
+                    )
+                    .frame_around(content),
+                    None => content,
+                };
+                driftwm::canvas::fit_rect_picks(rule, selection, frame).then_some(frame)
+            })
+            .collect()
+    }
+
+    /// Fit the view to what the canvas box `selection` picks under `rule`: the
+    /// picked windows' frames with `padding` screen px around them, or the
+    /// bare box when nothing is picked. Returns the window count and zoom.
+    pub(crate) fn fit_rect(
+        &mut self,
+        selection: smithay::utils::Rectangle<i32, smithay::utils::Logical>,
+        rule: driftwm::config::FitRectRule,
+        padding: f64,
+    ) -> (usize, f64) {
+        // Exit before reading positions: a fullscreen output parks the
+        // viewport, and the fit is planned against the view the exit restores.
+        if self.is_fullscreen() {
+            self.exit_fullscreen();
+        }
+        let picked = self.fit_rect_frames(rule, selection);
+        let bbox = picked.iter().copied().reduce(|a, b| a.merge(b));
+        let zoom = match bbox {
+            Some(bbox) => self.fit_to_bbox_padded(bbox, padding),
+            None => self.fit_to_bbox_padded(selection, 0.0),
+        };
+        (picked.len(), zoom)
+    }
+
     /// Animate zoom to `target_zoom`, anchored on viewport center (for keyboard actions).
     pub(crate) fn zoom_to_anchored(&mut self, target_zoom: f64) {
         self.user_moved_camera();

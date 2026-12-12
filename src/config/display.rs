@@ -114,6 +114,7 @@ impl fmt::Display for MouseAction {
             MouseAction::Zoom => f.write_str("zoom"),
             MouseAction::CenterNearest => f.write_str("center-nearest"),
             MouseAction::FocusNearest => f.write_str("focus-nearest"),
+            MouseAction::FitRect => f.write_str("fit-rect"),
             MouseAction::Action(action) => action.fmt(f),
         }
     }

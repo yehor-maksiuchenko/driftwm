@@ -301,6 +301,22 @@ impl DriftWm {
             return;
         }
 
+        // While a fit-rect box is being dragged, other buttons go to its grab
+        // and nowhere else: no binding may start a second drag over it.
+        if button_state == ButtonState::Pressed && self.fit_rect_drag.is_some() {
+            pointer.button(
+                self,
+                &smithay::input::pointer::ButtonEvent {
+                    button,
+                    state: button_state,
+                    serial: forward_serial,
+                    time,
+                },
+            );
+            pointer.frame(self);
+            return;
+        }
+
         if button_state == ButtonState::Pressed {
             // A new press is a fresh interaction, so drop any armed/deferred
             // navigate unconditionally — unlike resolve's button-mismatch branch,
@@ -820,6 +836,7 @@ impl DriftWm {
                     MouseAction::PanViewport
                         | MouseAction::CenterNearest
                         | MouseAction::FocusNearest
+                        | MouseAction::FitRect
                         | MouseAction::Action(_)
                 )
             })
@@ -844,6 +861,7 @@ impl DriftWm {
             },
             Some(MouseAction::CenterNearest) => BindingDrag::Navigate(Action::CenterNearest),
             Some(MouseAction::FocusNearest) => BindingDrag::Navigate(Action::FocusNearest),
+            Some(MouseAction::FitRect) => BindingDrag::FitRect,
             Some(MouseAction::Action(action)) => {
                 // No grab is left to take the release.
                 self.swallowed_buttons.insert(button);
@@ -1150,6 +1168,7 @@ impl DriftWm {
                 return Some(BindingDrag::Navigate(Action::CenterNearest));
             }
             MouseAction::FocusNearest => return Some(BindingDrag::Navigate(Action::FocusNearest)),
+            MouseAction::FitRect => return Some(BindingDrag::FitRect),
             MouseAction::Action(_) | MouseAction::Zoom => return None,
         };
         // The walk below skips pins and would take the canvas window drawn
@@ -1268,6 +1287,7 @@ impl DriftWm {
             BindingDrag::Navigate(action) => {
                 self.start_navigate_grab(pointer, pos, button, serial, action)
             }
+            BindingDrag::FitRect => self.start_fit_rect_grab(pointer, pos, button, serial),
             // OnWindow, as the fullscreen press looked its binding up: a pan
             // from there is never from empty canvas.
             BindingDrag::Unresolved { action, .. } => {
@@ -1609,7 +1629,8 @@ impl DriftWm {
         if let Some(
             action @ (MouseAction::PanViewport
             | MouseAction::CenterNearest
-            | MouseAction::FocusNearest),
+            | MouseAction::FocusNearest
+            | MouseAction::FitRect),
         ) = &binding
             && let Some(drag) = self.binding_drag_at(action, pos, BindingContext::OnWindow)
         {
@@ -2355,6 +2376,26 @@ impl DriftWm {
             location: canvas_pos,
         };
         let grab = NavigateGrab::new(start_data, screen_pos, output, action);
+        pointer.set_grab(self, grab, serial, Focus::Clear);
+        true
+    }
+
+    fn start_fit_rect_grab(
+        &mut self,
+        pointer: &smithay::input::pointer::PointerHandle<DriftWm>,
+        canvas_pos: Point<f64, smithay::utils::Logical>,
+        button: u32,
+        serial: Serial,
+    ) -> bool {
+        let Some(output) = self.active_output() else {
+            return false;
+        };
+        let start_data = GrabStartData {
+            focus: None,
+            button,
+            location: canvas_pos,
+        };
+        let grab = crate::grabs::FitRectGrab::new(self, start_data, output);
         pointer.set_grab(self, grab, serial, Focus::Clear);
         true
     }

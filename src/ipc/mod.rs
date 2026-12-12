@@ -1402,29 +1402,8 @@ fn cmd_fit_rect(
         Some(_) => return Err("padding must be a non-negative number".to_string()),
     };
     let selection = screen_region_to_canvas(state, x, y, w, h)?;
-    // Exit before reading positions: a fullscreen output parks the viewport,
-    // and the fit is planned against the view the exit restores.
-    if state.is_fullscreen() {
-        state.exit_fullscreen();
-    }
-    let picked: Vec<_> = state
-        .stage
-        .windows()
-        .filter(|w| state.is_canvas_window(*w))
-        .filter_map(|w| {
-            let frame = Rectangle::new(state.stage.position_of(w)?, w.geometry().size);
-            driftwm::canvas::fit_rect_picks(rule, selection, frame).then_some(frame)
-        })
-        .collect();
-    let (bbox, pad) = match picked.iter().copied().reduce(union_rect) {
-        Some(bbox) => (bbox, padding),
-        None => (selection, 0.0),
-    };
-    let zoom = state.fit_to_bbox_padded(bbox, pad);
-    Ok(Response::FitRect {
-        windows: picked.len(),
-        zoom,
-    })
+    let (windows, zoom) = state.fit_rect(selection, rule, padding);
+    Ok(Response::FitRect { windows, zoom })
 }
 
 /// A window's full visual extent on the canvas: its content plus everything its

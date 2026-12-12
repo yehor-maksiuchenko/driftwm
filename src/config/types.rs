@@ -383,6 +383,9 @@ pub enum MouseAction {
     Zoom,
     CenterNearest,
     FocusNearest,
+    /// Drag out a box; on release the view fits the windows `[zoom]
+    /// fit_rect_rule` picks inside it, or the bare box if it picks none.
+    FitRect,
     Action(Action),
 }
 
@@ -398,6 +401,7 @@ impl MouseAction {
                 | Self::PanViewport
                 | Self::CenterNearest
                 | Self::FocusNearest
+                | Self::FitRect
         )
     }
 }

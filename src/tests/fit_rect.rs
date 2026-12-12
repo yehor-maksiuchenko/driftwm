@@ -5,7 +5,7 @@
 use driftwm::config::Action;
 use smithay::utils::{Logical, Point};
 
-use super::{Fixture, map_window, settle, window_by_app_id};
+use super::{Fixture, config, map_window, settle, window_by_app_id};
 use crate::ipc::dispatch;
 use crate::ipc::protocol::{Request, Response};
 use crate::state::StageWindow;
@@ -123,4 +123,110 @@ fn an_unknown_rule_is_refused() {
         f.state(),
     );
     assert!(reply.is_err(), "got {reply:?}");
+}
+
+#[test]
+fn a_corner_on_the_border_counts_as_the_windows_corner() {
+    // The pick judges the frame the user sees, border included, not just
+    // the client's content.
+    let mut f = Fixture::with_config(config("[decorations]\nborder_width = 40\n"));
+    spread_and_fit(&mut f);
+    // Holds only the border around the left window's top-left content corner.
+    let rect = to_screen(&mut f, -40.0, -40.0, 30.0, 30.0);
+    let (windows, _) = fit(&mut f, rect, "corner");
+    assert_eq!(windows, 1, "the border's corner is the window's corner");
+}
+
+mod drag {
+    use driftwm::config::{BTN_LEFT, BTN_RIGHT};
+    use smithay::utils::Point;
+
+    use super::super::input_backend::{
+        FakeDevice, key_press, key_release, pointer_to, press, release,
+    };
+    use super::super::{Fixture, config, settle};
+    use super::{spread_and_fit, view_center};
+
+    const KEY_LEFTMETA: u32 = 125;
+
+    fn bound() -> Fixture {
+        let mut f =
+            Fixture::with_config(config("[mouse.anywhere]\n\"mod+right\" = \"fit-rect\"\n"));
+        spread_and_fit(&mut f);
+        f
+    }
+
+    #[test]
+    fn a_super_right_drag_shows_its_pick_then_fits_it_on_release() {
+        let mut f = bound();
+        let mouse = FakeDevice::mouse();
+        pointer_to(&mut f, &mouse, Point::from((300.0, 200.0)));
+        key_press(&mut f, KEY_LEFTMETA);
+        press(&mut f, &mouse, BTN_RIGHT);
+        pointer_to(&mut f, &mouse, Point::from((900.0, 700.0)));
+        let picks = f
+            .state()
+            .fit_rect_drag
+            .as_ref()
+            .map(|d| d.picks.len())
+            .expect("the drag draws a box");
+        assert_eq!(picks, 1, "the left window's corner lies in the box");
+
+        release(&mut f, &mouse, BTN_RIGHT);
+        key_release(&mut f, KEY_LEFTMETA);
+        f.pump(1);
+        settle(&mut f);
+        assert!(f.state().fit_rect_drag.is_none(), "the box goes on release");
+        let center = view_center(&mut f);
+        assert!(
+            (center.x - 200.0).abs() < 2.0 && (center.y - 150.0).abs() < 2.0,
+            "fits the left window, got {center:?}"
+        );
+    }
+
+    #[test]
+    fn a_second_press_mid_drag_starts_no_second_box() {
+        let mut f = bound();
+        let mouse = FakeDevice::mouse();
+        let (camera, zoom) = (f.state().camera(), f.state().zoom());
+        pointer_to(&mut f, &mouse, Point::from((300.0, 200.0)));
+        key_press(&mut f, KEY_LEFTMETA);
+        press(&mut f, &mouse, BTN_RIGHT);
+        pointer_to(&mut f, &mouse, Point::from((900.0, 700.0)));
+        // mod+left pans when free; mid-drag it must neither pan nor restart.
+        press(&mut f, &mouse, BTN_LEFT);
+        pointer_to(&mut f, &mouse, Point::from((1000.0, 800.0)));
+        let start = f.state().fit_rect_drag.as_ref().map(|d| d.start);
+        assert_eq!(
+            start,
+            Some(Point::from((300.0, 200.0))),
+            "still the first box"
+        );
+        assert_eq!(
+            (f.state().camera(), f.state().zoom()),
+            (camera, zoom),
+            "no pan"
+        );
+        release(&mut f, &mouse, BTN_LEFT);
+        release(&mut f, &mouse, BTN_RIGHT);
+        key_release(&mut f, KEY_LEFTMETA);
+        f.pump(1);
+        settle(&mut f);
+        assert!(f.state().fit_rect_drag.is_none());
+    }
+
+    #[test]
+    fn a_click_without_a_drag_fits_nothing() {
+        let mut f = bound();
+        let mouse = FakeDevice::mouse();
+        let (camera, zoom) = (f.state().camera(), f.state().zoom());
+        pointer_to(&mut f, &mouse, Point::from((300.0, 200.0)));
+        key_press(&mut f, KEY_LEFTMETA);
+        press(&mut f, &mouse, BTN_RIGHT);
+        release(&mut f, &mouse, BTN_RIGHT);
+        key_release(&mut f, KEY_LEFTMETA);
+        f.pump(1);
+        settle(&mut f);
+        assert_eq!((f.state().camera(), f.state().zoom()), (camera, zoom));
+    }
 }

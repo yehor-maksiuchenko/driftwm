@@ -110,6 +110,22 @@ impl DrawnChrome {
         rect
     }
 
+    /// `rect` grown by the bar and border only: the window's visible frame,
+    /// without the shadow beyond it.
+    pub(super) fn frame_around(
+        self,
+        mut rect: Rectangle<i32, Logical>,
+        bar_height: i32,
+    ) -> Rectangle<i32, Logical> {
+        let bar = if self.ssd_bar { bar_height } else { 0 };
+        let pad = self.border_width;
+        rect.loc.x -= pad;
+        rect.loc.y -= bar + pad;
+        rect.size.w += 2 * pad;
+        rect.size.h += bar + 2 * pad;
+        rect
+    }
+
     /// The per-corner radii the content is clipped to its geometry with, or
     /// `None` to pass it through. Without a bar the clip stays on at radius 0,
     /// so a client's own shadow past its geometry doesn't double up under ours.
@@ -449,6 +465,11 @@ impl WindowChrome {
     /// on the frame: a window covering its output still occupies all of it.
     pub(crate) fn reach_around(&self, rect: Rectangle<i32, Logical>) -> Rectangle<i32, Logical> {
         self.frame.reach_around(rect, self.bar_height)
+    }
+
+    /// `rect` grown to the frame the user sees: title bar and border, no shadow.
+    pub(crate) fn frame_around(&self, rect: Rectangle<i32, Logical>) -> Rectangle<i32, Logical> {
+        self.frame.frame_around(rect, self.bar_height)
     }
 
     /// See [`DrawnChrome::content_clip`].

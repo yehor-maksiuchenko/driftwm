@@ -78,6 +78,9 @@ pub struct RenderCache {
     /// frame, which re-damaged every outline and made the blur's background
     /// hash differ every frame. Keyed by colour and extent only — see
     /// [`crate::render::OutlineBufferKey`].
+    /// One-pixel buffers stretched into the fit-rect box and its picks, keyed
+    /// by colour and slot: each element needs a buffer (hence an `Id`) of its own.
+    pub fit_rect_buffers: HashMap<([u8; 4], usize), MemoryRenderBuffer>,
     pub cached_outlines:
         HashMap<String, HashMap<crate::render::OutlineBufferKey, MemoryRenderBuffer>>,
     /// Pass-through fragment shader cloned into each `BgChunkCache`.
@@ -118,6 +121,7 @@ impl RenderCache {
             wallpaper_shader: None,
             cached_error_bar: HashMap::new(),
             cached_outlines: HashMap::new(),
+            fit_rect_buffers: HashMap::new(),
             chunk_bg_shader: None,
             cached_tile_chunks: HashMap::new(),
             cached_shader_chunks: HashMap::new(),

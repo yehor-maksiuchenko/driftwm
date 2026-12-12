@@ -326,6 +326,7 @@ pub fn parse_mouse_action(s: &str) -> Result<MouseAction, String> {
         "zoom" => Ok(MouseAction::Zoom),
         "center-nearest" => Ok(MouseAction::CenterNearest),
         "focus-nearest" => Ok(MouseAction::FocusNearest),
+        "fit-rect" => Ok(MouseAction::FitRect),
         other => {
             let action = parse_action(other)?;
             Ok(MouseAction::Action(action))

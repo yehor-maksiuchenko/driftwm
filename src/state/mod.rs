@@ -241,6 +241,8 @@ pub enum BindingDrag {
         from_empty_canvas: bool,
     },
     Navigate(fn(Direction) -> Action),
+    /// Drag out a fit-rect selection box.
+    FitRect,
     /// A drag pressed over the fullscreen `window`: its target is found at the
     /// press point once the output has left fullscreen. `window` is not that
     /// target, only what the press was on: closed or suspended during the
@@ -258,7 +260,7 @@ impl BindingDrag {
             | Self::Resize { window, .. }
             | Self::PinnedMove(window)
             | Self::Unresolved { window, .. } => Some(window),
-            Self::Pan { .. } | Self::Navigate(_) => None,
+            Self::Pan { .. } | Self::Navigate(_) | Self::FitRect => None,
         }
     }
 }
@@ -1158,6 +1160,8 @@ pub struct DriftWm {
     /// Outputs whose CRTC is currently active. Universe for [`Self::mark_all_dirty`].
     pub active_outputs: HashSet<Output>,
     pub redraws_needed: HashSet<Output>,
+    /// The fit-rect box being dragged out, drawn over its output until release.
+    pub fit_rect_drag: Option<crate::grabs::FitRectDrag>,
     pub frames_pending: HashSet<crtc::Handle>,
     /// CRTCs whose rejected flip has already armed its one retry, until a flip
     /// lands. Bounds the retry, which would otherwise spin at refresh rate on a

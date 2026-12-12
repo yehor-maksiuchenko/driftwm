@@ -405,6 +405,7 @@ impl DriftWm {
             autostart,
             active_outputs: HashSet::new(),
             redraws_needed: HashSet::new(),
+            fit_rect_drag: None,
             frames_pending: HashSet::new(),
             rejected_flip_retried: HashSet::new(),
             estimated_vblank_timers: HashMap::new(),
