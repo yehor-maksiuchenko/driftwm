@@ -986,7 +986,7 @@ Mouse actions:
 - `zoom` — drag or scroll to zoom
 - `center-nearest` — park the nearest window in the drag's pan sense (drag right looks left)
 - `focus-nearest` — focus-nearest in the drag's pan sense
-- `fit-rect` — drag a box; on release fit what [zoom] fit_rect_rule picks in it
+- `fit-rect` — drag a box; on release fit what [zoom] fit_rect_rule picks in it (a click without a drag goes to the one window under it)
 
 Button and wheel-up / wheel-down triggers also take any [keybindings] action.
 

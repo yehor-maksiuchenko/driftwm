@@ -12,7 +12,7 @@ use smithay::{
 use crate::state::{DriftWm, output_state};
 
 /// Smallest box, in screen pixels per side, that counts as a selection. A
-/// shorter drag is taken for a click and fits nothing.
+/// shorter drag is taken for a click, which fits the one window under it.
 const MIN_SIDE_PX: f64 = 8.0;
 /// A frame lighting up as the box reaches it.
 pub const LIGHT_IN: Duration = Duration::from_millis(160);
@@ -223,6 +223,12 @@ impl PointerGrab<DriftWm> for FitRectGrab {
                 // deadlock on the pointer mutex.
                 data.loop_handle.insert_idle(move |data| {
                     data.fit_rect(selection, rule, padding);
+                });
+            } else if let Some(drag) = data.fit_rect_drag.as_ref() {
+                // A click, no box: go to the one window under it.
+                let (point, padding) = (drag.start, data.config.zoom_fit_rect_padding);
+                data.loop_handle.insert_idle(move |data| {
+                    data.fit_rect_click(point, padding);
                 });
             }
             handle.unset_grab(self, data, event.serial, event.time, true);

@@ -139,12 +139,12 @@ fn a_corner_on_the_border_counts_as_the_windows_corner() {
 
 mod drag {
     use driftwm::config::{BTN_LEFT, BTN_RIGHT};
-    use smithay::utils::Point;
+    use smithay::utils::{Logical, Point};
 
     use super::super::input_backend::{
         FakeDevice, key_press, key_release, pointer_to, press, release,
     };
-    use super::super::{Fixture, config, settle};
+    use super::super::{Fixture, config, settle, window_by_app_id};
     use super::{spread_and_fit, view_center};
 
     const KEY_LEFTMETA: u32 = 125;
@@ -226,19 +226,39 @@ mod drag {
         );
     }
 
-    #[test]
-    fn a_click_without_a_drag_fits_nothing() {
-        let mut f = bound();
+    /// Super+right press and release at canvas point `at`, no drag.
+    fn super_right_click(f: &mut Fixture, at: Point<f64, Logical>) {
         let mouse = FakeDevice::mouse();
-        let (camera, zoom) = (f.state().camera(), f.state().zoom());
-        pointer_to(&mut f, &mouse, Point::from((300.0, 200.0)));
-        key_press(&mut f, KEY_LEFTMETA);
-        press(&mut f, &mouse, BTN_RIGHT);
-        release(&mut f, &mouse, BTN_RIGHT);
-        key_release(&mut f, KEY_LEFTMETA);
+        pointer_to(f, &mouse, at);
+        key_press(f, KEY_LEFTMETA);
+        press(f, &mouse, BTN_RIGHT);
+        release(f, &mouse, BTN_RIGHT);
+        key_release(f, KEY_LEFTMETA);
         f.pump(1);
-        settle(&mut f);
+        settle(f);
+    }
+
+    #[test]
+    fn a_click_on_empty_canvas_fits_nothing() {
+        let mut f = bound();
+        let (camera, zoom) = (f.state().camera(), f.state().zoom());
+        // Midway between the two windows, 3600 canvas px apart.
+        super_right_click(&mut f, Point::from((2200.0, 150.0)));
         assert_eq!((f.state().camera(), f.state().zoom()), (camera, zoom));
+    }
+
+    #[test]
+    fn a_click_on_a_window_goes_to_that_window() {
+        let mut f = bound();
+        let left = window_by_app_id(&mut f, "left").unwrap();
+        let right = window_by_app_id(&mut f, "right").unwrap();
+        super_right_click(&mut f, Point::from((200.0, 150.0)));
+        assert_eq!(f.state().focused_window().as_ref(), Some(&left));
+        assert!(f.state().window_fully_in_viewport(&left));
+        assert!(
+            !f.state().window_fully_in_viewport(&right),
+            "only the clicked window"
+        );
     }
 }
 
@@ -323,4 +343,54 @@ mod pixels {
         f.state().fit_rect_drag = None;
         gl::uninstall(&mut f);
     }
+}
+
+/// A fit-rect click, no box drawn, goes to the one window under it: focused
+/// and fitted, even with a neighbour flush against it.
+#[test]
+fn a_click_goes_to_the_one_window_under_it() {
+    let mut f = Fixture::new();
+    f.add_output(1, (1920, 1080));
+    f.skip_baseline_check();
+    let id = f.add_client();
+    map_window(&mut f, id, "left", (1600, 900));
+    map_window(&mut f, id, "right", (1600, 900));
+    let left = window_by_app_id(&mut f, "left").unwrap();
+    let right = window_by_app_id(&mut f, "right").unwrap();
+    f.state().map_window(
+        StageWindow::Client(left.clone()),
+        Point::from((0, 0)),
+        false,
+    );
+    f.state().map_window(
+        StageWindow::Client(right.clone()),
+        Point::from((1600, 0)),
+        true,
+    );
+    settle(&mut f);
+    f.state().execute_action(&Action::ZoomToFit);
+    settle(&mut f);
+
+    assert!(f.state().fit_rect_click(Point::from((800.0, 450.0)), 0.0));
+    settle(&mut f);
+
+    assert_eq!(f.state().focused_window().as_ref(), Some(&left));
+    assert!(
+        f.state().window_fully_in_viewport(&left),
+        "the clicked window fits whole"
+    );
+    assert!(
+        !f.state().window_fully_in_viewport(&right),
+        "its neighbour is not fitted in"
+    );
+}
+
+#[test]
+fn a_click_on_empty_canvas_does_nothing() {
+    let mut f = Fixture::new();
+    spread_and_fit(&mut f);
+    let before = (f.state().camera(), f.state().zoom());
+    assert!(!f.state().fit_rect_click(Point::from((2000.0, 150.0)), 0.0));
+    settle(&mut f);
+    assert_eq!((f.state().camera(), f.state().zoom()), before);
 }

@@ -905,26 +905,54 @@ impl DriftWm {
             .windows()
             .filter(|w| self.is_canvas_window(*w))
             .filter_map(|w| {
-                let loc = self.stage.position_of(w)?;
-                let size = w.geometry().size;
-                if size.w <= 0 || size.h <= 0 {
-                    return None;
-                }
-                let content = smithay::utils::Rectangle::new(loc, size);
-                let (frame, radius) = match w.wl_surface() {
-                    Some(surface) => {
-                        let chrome = crate::render::WindowChrome::resolve(
-                            self,
-                            &surface,
-                            self.stage.is_fullscreen(w),
-                        );
-                        (chrome.frame_around(content), chrome.frame_corner_radius())
-                    }
-                    None => (content, 0),
-                };
+                let (frame, radius) = self.fit_rect_frame(w)?;
                 driftwm::canvas::fit_rect_picks(rule, selection, frame).then_some((frame, radius))
             })
             .collect()
+    }
+
+    /// `window`'s visible frame (content, title bar and border) on the canvas,
+    /// with its outer corner radius.
+    fn fit_rect_frame(
+        &self,
+        window: &StageWindow,
+    ) -> Option<(smithay::utils::Rectangle<i32, smithay::utils::Logical>, i32)> {
+        let loc = self.stage.position_of(window)?;
+        let size = window.geometry().size;
+        if size.w <= 0 || size.h <= 0 {
+            return None;
+        }
+        let content = smithay::utils::Rectangle::new(loc, size);
+        Some(match window.wl_surface() {
+            Some(surface) => {
+                let chrome = crate::render::WindowChrome::resolve(
+                    self,
+                    &surface,
+                    self.stage.is_fullscreen(window),
+                );
+                (chrome.frame_around(content), chrome.frame_corner_radius())
+            }
+            None => (content, 0),
+        })
+    }
+
+    /// A fit-rect click, no box drawn: focus the one canvas window under the
+    /// canvas `point` and fit the view to it, `padding` screen px around it.
+    /// Returns whether there was a window to fit.
+    pub(crate) fn fit_rect_click(&mut self, point: Point<f64, Logical>, padding: f64) -> bool {
+        let Some(window) = self.element_under(point).map(|(w, _)| w.clone()) else {
+            return false;
+        };
+        if !self.is_canvas_window(&window) {
+            return false;
+        }
+        let Some((frame, _)) = self.fit_rect_frame(&StageWindow::Client(window.clone())) else {
+            return false;
+        };
+        let serial = smithay::utils::SERIAL_COUNTER.next_serial();
+        self.raise_and_focus(&window, serial);
+        self.fit_to_bbox_padded(frame, padding);
+        true
     }
 
     /// Fit the view to what the canvas box `selection` picks under `rule`: the
