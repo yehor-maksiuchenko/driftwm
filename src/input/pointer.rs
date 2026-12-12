@@ -303,7 +303,9 @@ impl DriftWm {
 
         // While a fit-rect box is being dragged, other buttons go to its grab
         // and nowhere else: no binding may start a second drag over it.
-        if button_state == ButtonState::Pressed && self.fit_rect_drag.is_some() {
+        if button_state == ButtonState::Pressed
+            && self.fit_rect_drag.as_ref().is_some_and(|d| d.is_held())
+        {
             pointer.button(
                 self,
                 &smithay::input::pointer::ButtonEvent {

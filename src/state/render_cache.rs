@@ -17,6 +17,7 @@ pub struct RenderCache {
     pub shadow_shader: Option<GlesPixelProgram>,
     pub border_shader: Option<GlesPixelProgram>,
     pub fill_shader: Option<GlesPixelProgram>,
+    pub fit_rect_shader: Option<GlesPixelProgram>,
     pub corner_clip_shader: Option<GlesTexProgram>,
     pub background_shader: Option<GlesPixelProgram>,
     /// `u_time` is referenced — drives per-frame redraws.
@@ -78,9 +79,6 @@ pub struct RenderCache {
     /// frame, which re-damaged every outline and made the blur's background
     /// hash differ every frame. Keyed by colour and extent only — see
     /// [`crate::render::OutlineBufferKey`].
-    /// One-pixel buffers stretched into the fit-rect box and its picks, keyed
-    /// by colour and slot: each element needs a buffer (hence an `Id`) of its own.
-    pub fit_rect_buffers: HashMap<([u8; 4], usize), MemoryRenderBuffer>,
     pub cached_outlines:
         HashMap<String, HashMap<crate::render::OutlineBufferKey, MemoryRenderBuffer>>,
     /// Pass-through fragment shader cloned into each `BgChunkCache`.
@@ -96,6 +94,7 @@ impl RenderCache {
             shadow_shader: None,
             border_shader: None,
             fill_shader: None,
+            fit_rect_shader: None,
             corner_clip_shader: None,
             background_shader: None,
             background_is_animated: false,
@@ -121,7 +120,6 @@ impl RenderCache {
             wallpaper_shader: None,
             cached_error_bar: HashMap::new(),
             cached_outlines: HashMap::new(),
-            fit_rect_buffers: HashMap::new(),
             chunk_bg_shader: None,
             cached_tile_chunks: HashMap::new(),
             cached_shader_chunks: HashMap::new(),
@@ -135,6 +133,7 @@ impl RenderCache {
         self.shadow_shader = crate::render::compile_shadow_shader(renderer);
         self.border_shader = crate::render::compile_border_shader(renderer);
         self.fill_shader = crate::render::compile_fill_shader(renderer);
+        self.fit_rect_shader = crate::render::compile_fit_rect_shader(renderer);
         self.corner_clip_shader = crate::render::compile_corner_clip_shader(renderer);
         let (blur_down, blur_up, blur_mask) = crate::render::compile_blur_shaders(renderer);
         self.blur_down_shader = blur_down;

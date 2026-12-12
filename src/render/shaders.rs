@@ -599,6 +599,41 @@ pub(super) fn push_border_element(
     }
 }
 
+const FIT_RECT_SHADER_SRC: &str = include_str!("../shaders/fit_rect.glsl");
+
+pub(super) const FIT_RECT_UNIFORMS: &[UniformName<'static>] = &[
+    UniformName {
+        name: Cow::Borrowed("u_radius"),
+        type_: UniformType::_1f,
+    },
+    UniformName {
+        name: Cow::Borrowed("u_line"),
+        type_: UniformType::_1f,
+    },
+    UniformName {
+        name: Cow::Borrowed("u_aa_scale"),
+        type_: UniformType::_1f,
+    },
+    UniformName {
+        name: Cow::Borrowed("u_fill"),
+        type_: UniformType::_4f,
+    },
+    UniformName {
+        name: Cow::Borrowed("u_line_color"),
+        type_: UniformType::_4f,
+    },
+];
+
+pub fn compile_fit_rect_shader(renderer: &mut GlesRenderer) -> Option<GlesPixelProgram> {
+    match renderer.compile_custom_pixel_shader(FIT_RECT_SHADER_SRC, FIT_RECT_UNIFORMS) {
+        Ok(shader) => Some(shader),
+        Err(e) => {
+            tracing::error!("Failed to compile fit-rect shader: {e}");
+            None
+        }
+    }
+}
+
 const FILL_SHADER_SRC: &str = include_str!("../shaders/fill.glsl");
 
 pub(super) const FILL_UNIFORMS: &[UniformName<'static>] = &[

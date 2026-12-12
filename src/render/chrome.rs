@@ -467,6 +467,15 @@ impl WindowChrome {
         self.frame.reach_around(rect, self.bar_height)
     }
 
+    /// The outer corner radius of the frame [`Self::frame_around`] gives.
+    pub(crate) fn frame_corner_radius(&self) -> i32 {
+        super::shaders::outer_corner_radius(
+            self.frame.corner_radius as f32,
+            self.frame.border_width as f32,
+        )
+        .round() as i32
+    }
+
     /// `rect` grown to the frame the user sees: title bar and border, no shadow.
     pub(crate) fn frame_around(&self, rect: Rectangle<i32, Logical>) -> Rectangle<i32, Logical> {
         self.frame.frame_around(rect, self.bar_height)

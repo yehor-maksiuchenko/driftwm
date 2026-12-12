@@ -142,7 +142,9 @@ mod screen_space_click;
 mod touch_gesture_grab;
 mod touch_recognizer;
 
-pub use fit_rect_grab::{FitRectDrag, FitRectGrab};
+#[cfg(test)]
+pub use fit_rect_grab::Lit;
+pub use fit_rect_grab::{FitRectDrag, FitRectGrab, LIGHT_IN, ease_out};
 pub use move_grab::MoveGrab;
 pub use navigate_grab::NavigateGrab;
 pub use pan_grab::PanGrab;

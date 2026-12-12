@@ -168,7 +168,7 @@ mod drag {
             .state()
             .fit_rect_drag
             .as_ref()
-            .map(|d| d.picks.len())
+            .map(|d| d.picked().count())
             .expect("the drag draws a box");
         assert_eq!(picks, 1, "the left window's corner lies in the box");
 
@@ -176,7 +176,13 @@ mod drag {
         key_release(&mut f, KEY_LEFTMETA);
         f.pump(1);
         settle(&mut f);
-        assert!(f.state().fit_rect_drag.is_none(), "the box goes on release");
+        assert!(
+            f.state()
+                .fit_rect_drag
+                .as_ref()
+                .is_some_and(|d| !d.is_held()),
+            "the box lets go and fades on release"
+        );
         let center = view_center(&mut f);
         assert!(
             (center.x - 200.0).abs() < 2.0 && (center.y - 150.0).abs() < 2.0,
@@ -212,7 +218,12 @@ mod drag {
         key_release(&mut f, KEY_LEFTMETA);
         f.pump(1);
         settle(&mut f);
-        assert!(f.state().fit_rect_drag.is_none());
+        assert!(
+            f.state()
+                .fit_rect_drag
+                .as_ref()
+                .is_some_and(|d| !d.is_held())
+        );
     }
 
     #[test]
@@ -228,5 +239,88 @@ mod drag {
         f.pump(1);
         settle(&mut f);
         assert_eq!((f.state().camera(), f.state().zoom()), (camera, zoom));
+    }
+}
+
+mod pixels {
+    use std::time::{Duration, Instant};
+
+    use image::{Rgba, RgbaImage};
+    use smithay::utils::{Physical, Point, Rectangle, Scale, Size};
+
+    use super::super::{Fixture, config, gl};
+    use crate::grabs::{FitRectDrag, Lit};
+
+    const TOML: &str = "[background]\ntype = \"none\"\n\n[decorations]\n\
+                        border_color_focused = \"#ff2020\"\ncorner_radius = 12\n";
+
+    fn render(f: &mut Fixture, output: &smithay::output::Output) -> RgbaImage {
+        let mut backend = f.state().backend.take().expect("renderer installed");
+        let elements =
+            crate::render::compose_frame(f.state(), backend.renderer(), output, Vec::new());
+        let refs: Vec<_> = elements.iter().collect();
+        let bytes = crate::render::render_elements_to_rgba(
+            backend.renderer(),
+            Size::<i32, Physical>::from((800, 600)),
+            Scale::from(1.0),
+            &refs,
+        );
+        f.state().backend = Some(backend);
+        RgbaImage::from_raw(800, 600, bytes.unwrap()).unwrap()
+    }
+
+    fn red(p: &Rgba<u8>) -> bool {
+        p[0] > 120 && p[1] < 80 && p[2] < 80
+    }
+
+    #[test]
+    fn the_box_and_its_picks_draw_rounded_in_the_accent() {
+        let _gl = gl::lock();
+        let Some(renderer) = gl::surfaceless_renderer("fit_rect_pixels") else {
+            return;
+        };
+        let mut f = Fixture::with_config(config(TOML));
+        let output = f.add_output_scaled(1, (800, 600), 1.0);
+        // Rendering caches the background and outlines per output.
+        f.skip_baseline_check();
+        gl::install(&mut f, renderer);
+        {
+            let mut os = crate::state::output_state(&output);
+            os.camera = Point::from((0.0, 0.0));
+            os.zoom = 1.0;
+        }
+        let long_ago = Instant::now() - Duration::from_secs(1);
+        f.state().fit_rect_drag = Some(FitRectDrag {
+            output: output.clone(),
+            start: Point::from((100.0, 100.0)),
+            end: Point::from((500.0, 400.0)),
+            began: long_ago,
+            lit: vec![Lit {
+                frame: Rectangle::new((300, 250).into(), (300, 250).into()),
+                radius: 40,
+                since: long_ago,
+                leaving: false,
+            }],
+            released: None,
+        });
+        let img = render(&mut f, &output);
+        if let Ok(dir) = std::env::var("FIT_RECT_PNG") {
+            img.save(format!("{dir}/fit_rect.png")).unwrap();
+        }
+        assert!(
+            red(img.get_pixel(300, 100)),
+            "the box's top edge is outlined"
+        );
+        assert!(
+            red(img.get_pixel(450, 251)),
+            "the pick's top edge is outlined"
+        );
+        assert!(
+            !red(img.get_pixel(301, 251)),
+            "the pick's corner is rounded off"
+        );
+        assert!(!red(img.get_pixel(700, 50)), "nothing outside");
+        f.state().fit_rect_drag = None;
+        gl::uninstall(&mut f);
     }
 }

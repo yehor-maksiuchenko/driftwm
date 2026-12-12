@@ -44,7 +44,8 @@ pub use screenshot::capture_region_to_png;
 pub use shader_chunks::ShaderChunkCache;
 pub use shaders::{
     BorderPhysKey, FillCacheEntry, ShadowPhysKey, compile_border_shader,
-    compile_corner_clip_shader, compile_fill_shader, compile_shadow_shader,
+    compile_corner_clip_shader, compile_fill_shader, compile_fit_rect_shader,
+    compile_shadow_shader,
 };
 pub use tile_chunks::BgChunkCache;
 
@@ -1268,7 +1269,7 @@ pub fn compose_frame(
 
     // The fit-rect box being dragged, and the frames it would pick: above the
     // windows and layers, below the cursor.
-    let fit_rect = build_fit_rect_elements(state, renderer, output, camera, zoom, viewport_size);
+    let fit_rect = build_fit_rect_elements(state, output, camera, zoom);
     if !fit_rect.is_empty() {
         all_elements.splice(cursor_count..cursor_count, fit_rect);
     }
@@ -1338,22 +1339,34 @@ fn outline_buffer(
 }
 
 /// The fit-rect selection box in the focused border colour, with each frame it
-/// would pick tinted and outlined, so the pick is visible before release.
+/// picks lit up in the same colour at its own corner radius. Frames fade and
+/// their outline grows as they light up; the whole overlay fades on release.
 fn build_fit_rect_elements(
     state: &mut crate::state::DriftWm,
-    renderer: &mut GlesRenderer,
     output: &Output,
     camera: Point<f64, Logical>,
     zoom: f64,
-    viewport_size: Size<i32, Logical>,
 ) -> Vec<OutputRenderElements> {
+    use smithay::backend::renderer::element::utils::RescaleRenderElement;
+    use smithay::backend::renderer::gles::{Uniform, element::PixelShaderElement};
+
+    let now = std::time::Instant::now();
+    if state
+        .fit_rect_drag
+        .as_ref()
+        .is_some_and(|d| d.finished(now))
+    {
+        state.fit_rect_drag = None;
+    }
     let Some(drag) = state.fit_rect_drag.as_ref() else {
-        state.render.fit_rect_buffers.clear();
         return vec![];
     };
     if drag.output != *output {
         return vec![];
     }
+    let Some(shader) = state.render.fit_rect_shader.clone() else {
+        return vec![];
+    };
     let to_screen = |r: Rectangle<i32, Logical>| {
         let x0 = ((r.loc.x as f64 - camera.x) * zoom).round() as i32;
         let y0 = ((r.loc.y as f64 - camera.y) * zoom).round() as i32;
@@ -1361,63 +1374,72 @@ fn build_fit_rect_elements(
         let y1 = (((r.loc.y + r.size.h) as f64 - camera.y) * zoom).round() as i32;
         Rectangle::<i32, Logical>::new((x0, y0).into(), (x1 - x0, y1 - y0).into())
     };
-    let mut accent = state.config.decorations.border_color_focused;
-    accent[3] = 0xFF;
-    // (rect, fill opacity, outline thickness, outline opacity)
-    let mut shapes: Vec<(Rectangle<i32, Logical>, f32, i32, f32)> = drag
-        .picks
-        .iter()
-        .map(|&frame| (to_screen(frame), 0.14, 3, 0.9))
-        .collect();
-    shapes.push((to_screen(drag.selection()), 0.08, 2, 1.0));
+    let accent = state.config.decorations.border_color_focused;
+    let fade = drag.fade(now);
+    let box_level = crate::grabs::ease_out(
+        now.saturating_duration_since(drag.began).as_secs_f64()
+            / crate::grabs::LIGHT_IN.as_secs_f64(),
+    );
+    // (screen rect, corner radius, fill alpha, outline width, outline alpha)
+    type Shape = (Rectangle<i32, Logical>, f64, f64, f64, f64);
+    let mut shapes: Vec<Shape> = Vec::new();
+    if drag.is_held() {
+        let r = state.config.decorations.corner_radius as f64;
+        shapes.push((
+            to_screen(drag.selection()),
+            r,
+            0.10 * box_level,
+            2.0,
+            box_level,
+        ));
+    }
+    for lit in &drag.lit {
+        let level = lit.level(now);
+        if level <= 0.0 {
+            continue;
+        }
+        shapes.push((
+            to_screen(lit.frame),
+            lit.radius as f64 * zoom,
+            0.16 * level,
+            3.0 * level,
+            0.95 * level,
+        ));
+    }
 
     let scale = output.current_scale().fractional_scale();
-    let viewport = Rectangle::from_size(viewport_size);
-    let cache = &mut state.render.fit_rect_buffers;
-    let mut slot = 0usize;
-    let mut elements = Vec::new();
-    let mut push = |renderer: &mut GlesRenderer, rect: Rectangle<i32, Logical>, alpha: f32| {
-        let Some(rect) = rect.intersection(viewport) else {
-            return;
-        };
-        let buf = cache.entry((accent, slot)).or_insert_with(|| {
-            MemoryRenderBuffer::from_slice(
-                &accent,
-                Fourcc::Abgr8888,
-                (1, 1),
-                1,
-                Transform::Normal,
-                None,
-            )
-        });
-        slot += 1;
-        let loc: Point<f64, Physical> = rect.loc.to_f64().to_physical(scale);
-        if let Ok(elem) = MemoryRenderBufferRenderElement::from_buffer(
-            renderer,
-            loc,
-            buf,
-            Some(alpha),
-            Some(Rectangle::from_size((1.0, 1.0).into())),
-            Some(rect.size),
-            Kind::Unspecified,
-        ) {
-            elements.push(OutputRenderElements::Decoration(
-                PixelSnapRescaleElement::from_element(
-                    elem,
-                    Point::<i32, Physical>::from((0, 0)),
-                    1.0,
-                ),
-            ));
-        }
+    let premul = |a: f64| {
+        let a = (a * fade).clamp(0.0, 1.0) as f32;
+        let c = |v: u8| v as f32 / 255.0 * a;
+        (c(accent[0]), c(accent[1]), c(accent[2]), a)
     };
-    // Outlines first: earlier elements draw on top.
-    for &(rect, fill, thickness, line) in shapes.iter().rev() {
-        for strip in outline_edge_strips(rect, viewport_size, thickness) {
-            push(renderer, strip, line);
-        }
-        push(renderer, rect, fill);
-    }
-    elements
+    shapes
+        .into_iter()
+        .rev() // the selection box last in, drawn on top
+        .filter(|(rect, ..)| rect.size.w > 0 && rect.size.h > 0)
+        .map(|(rect, radius, fill, line, line_alpha)| {
+            let half = rect.size.w.min(rect.size.h) as f64 / 2.0;
+            let elem = PixelShaderElement::new(
+                shader.clone(),
+                rect,
+                None,
+                1.0,
+                vec![
+                    Uniform::new("u_radius", radius.min(half) as f32),
+                    Uniform::new("u_line", line.min(half) as f32),
+                    Uniform::new("u_aa_scale", scale as f32),
+                    Uniform::new("u_fill", premul(fill)),
+                    Uniform::new("u_line_color", premul(line_alpha)),
+                ],
+                Kind::Unspecified,
+            );
+            OutputRenderElements::Background(RescaleRenderElement::from_element(
+                elem,
+                Point::<i32, Physical>::from((0, 0)),
+                1.0,
+            ))
+        })
+        .collect()
 }
 
 /// Thin outlines showing where other monitors' viewports sit on the canvas.

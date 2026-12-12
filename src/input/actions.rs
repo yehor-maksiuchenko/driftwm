@@ -892,14 +892,15 @@ impl DriftWm {
         fit_zoom
     }
 
-    /// The visible frames (content, title bar and border; no shadow) of the
+    /// The visible frames (content, title bar and border; no shadow), with
+    /// their outer corner radii, of the
     /// canvas windows `rule` picks for the canvas box `selection`. The frame is
     /// what the user sees and aims at, so a corner on the title bar counts.
     pub(crate) fn fit_rect_frames(
         &self,
         rule: driftwm::config::FitRectRule,
         selection: smithay::utils::Rectangle<i32, smithay::utils::Logical>,
-    ) -> Vec<smithay::utils::Rectangle<i32, smithay::utils::Logical>> {
+    ) -> Vec<(smithay::utils::Rectangle<i32, smithay::utils::Logical>, i32)> {
         self.stage
             .windows()
             .filter(|w| self.is_canvas_window(*w))
@@ -910,16 +911,18 @@ impl DriftWm {
                     return None;
                 }
                 let content = smithay::utils::Rectangle::new(loc, size);
-                let frame = match w.wl_surface() {
-                    Some(surface) => crate::render::WindowChrome::resolve(
-                        self,
-                        &surface,
-                        self.stage.is_fullscreen(w),
-                    )
-                    .frame_around(content),
-                    None => content,
+                let (frame, radius) = match w.wl_surface() {
+                    Some(surface) => {
+                        let chrome = crate::render::WindowChrome::resolve(
+                            self,
+                            &surface,
+                            self.stage.is_fullscreen(w),
+                        );
+                        (chrome.frame_around(content), chrome.frame_corner_radius())
+                    }
+                    None => (content, 0),
                 };
-                driftwm::canvas::fit_rect_picks(rule, selection, frame).then_some(frame)
+                driftwm::canvas::fit_rect_picks(rule, selection, frame).then_some((frame, radius))
             })
             .collect()
     }
@@ -939,7 +942,10 @@ impl DriftWm {
             self.exit_fullscreen();
         }
         let picked = self.fit_rect_frames(rule, selection);
-        let bbox = picked.iter().copied().reduce(|a, b| a.merge(b));
+        let bbox = picked
+            .iter()
+            .map(|&(frame, _)| frame)
+            .reduce(|a, b| a.merge(b));
         let zoom = match bbox {
             Some(bbox) => self.fit_to_bbox_padded(bbox, padding),
             None => self.fit_to_bbox_padded(selection, 0.0),

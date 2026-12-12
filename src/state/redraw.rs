@@ -149,6 +149,7 @@ impl DriftWm {
         camera_active
             || velocity_settling
             || self.output_shows_window_animations(output, camera, zoom, None)
+            || self.fit_rect_animating_on(output)
     }
 
     /// True when `output_name`'s animated background is due for its next tick

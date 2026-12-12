@@ -86,7 +86,9 @@ pub fn install(f: &mut Fixture, mut renderer: GlesRenderer) {
     let border = crate::render::compile_border_shader(&mut renderer);
     let fill = crate::render::compile_fill_shader(&mut renderer);
     let corner_clip = crate::render::compile_corner_clip_shader(&mut renderer);
+    let fit_rect = crate::render::compile_fit_rect_shader(&mut renderer);
     assert!(shadow.is_some(), "the shadow shader compiled");
+    assert!(fit_rect.is_some(), "the fit-rect shader compiled");
     assert!(border.is_some(), "the border shader compiled");
     assert!(fill.is_some(), "the fill shader compiled");
     assert!(corner_clip.is_some(), "the corner-clip shader compiled");
@@ -96,6 +98,7 @@ pub fn install(f: &mut Fixture, mut renderer: GlesRenderer) {
     state.render.border_shader = border;
     state.render.fill_shader = fill;
     state.render.corner_clip_shader = corner_clip;
+    state.render.fit_rect_shader = fit_rect;
     state.backend = Some(Backend::Udev(Box::new(renderer)));
 }
 
@@ -108,6 +111,7 @@ pub fn uninstall(f: &mut Fixture) {
     state.render.shadow_shader = None;
     state.render.border_shader = None;
     state.render.fill_shader = None;
+    state.render.fit_rect_shader = None;
     state.render.corner_clip_shader = None;
     state.backend = None;
 }
